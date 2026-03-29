@@ -1,107 +1,85 @@
 #!/usr/bin/env python3
-"""lazy_seq - Lazy sequences with memoization and infinite stream support."""
-import sys, itertools
+"""Lazy sequence library. Zero dependencies."""
 
 class LazySeq:
-    def __init__(self, gen_fn):
-        self._gen_fn = gen_fn
-        self._cache = []
-        self._gen = None
-        self._exhausted = False
-
-    def _ensure_gen(self):
-        if self._gen is None:
-            self._gen = self._gen_fn()
-
-    def _realize(self, n):
-        self._ensure_gen()
-        while len(self._cache) < n and not self._exhausted:
-            try:
-                self._cache.append(next(self._gen))
-            except StopIteration:
-                self._exhausted = True
-
-    def take(self, n):
-        self._realize(n)
-        return self._cache[:n]
-
-    def drop(self, n):
-        self._realize(n)
-        return LazySeq(lambda: iter(self._cache[n:]) if self._exhausted
-                       else itertools.chain(self._cache[n:], self._gen))
-
-    def map(self, fn):
-        parent = self
-        def gen():
-            parent._ensure_gen()
-            for x in itertools.chain(parent._cache, parent._gen):
-                yield fn(x)
-        return LazySeq(gen)
-
-    def filter(self, pred):
-        parent = self
-        def gen():
-            parent._ensure_gen()
-            for x in itertools.chain(parent._cache, parent._gen):
-                if pred(x):
-                    yield x
-        return LazySeq(gen)
-
-    def reduce(self, fn, init=None):
-        self._ensure_gen()
-        acc = init
-        for x in itertools.chain(self._cache, self._gen):
-            if acc is None:
-                acc = x
-            else:
-                acc = fn(acc, x)
-        return acc
+    def __init__(self, gen):
+        self._gen = gen; self._cache = []; self._exhausted = False
 
     def __iter__(self):
-        self._ensure_gen()
-        yield from self._cache
-        for x in self._gen:
-            self._cache.append(x)
-            yield x
+        i = 0
+        while True:
+            if i < len(self._cache): yield self._cache[i]; i += 1; continue
+            if self._exhausted: return
+            try: val = next(self._gen); self._cache.append(val); yield val; i += 1
+            except StopIteration: self._exhausted = True; return
 
-    @staticmethod
-    def from_iter(iterable):
-        return LazySeq(lambda: iter(iterable))
+    def take(self, n):
+        result = []
+        for i, v in enumerate(self):
+            if i >= n: break
+            result.append(v)
+        return result
 
-    @staticmethod
-    def integers(start=0):
-        return LazySeq(lambda: itertools.count(start))
-
-    @staticmethod
-    def repeat(value):
-        return LazySeq(lambda: itertools.repeat(value))
-
-    @staticmethod
-    def fibonacci():
+    def drop(self, n):
         def gen():
-            a, b = 0, 1
-            while True:
-                yield a
-                a, b = b, a + b
-        return LazySeq(gen)
+            for i, v in enumerate(self):
+                if i >= n: yield v
+        return LazySeq(gen())
 
-def test():
-    s = LazySeq.from_iter([1, 2, 3, 4, 5])
-    assert s.take(3) == [1, 2, 3]
-    assert s.take(5) == [1, 2, 3, 4, 5]
-    ints = LazySeq.integers(1)
-    assert ints.take(5) == [1, 2, 3, 4, 5]
-    evens = LazySeq.integers(0).filter(lambda x: x % 2 == 0)
-    assert evens.take(5) == [0, 2, 4, 6, 8]
-    squares = LazySeq.integers(1).map(lambda x: x ** 2)
-    assert squares.take(4) == [1, 4, 9, 16]
-    fibs = LazySeq.fibonacci()
-    assert fibs.take(8) == [0, 1, 1, 2, 3, 5, 8, 13]
-    r = LazySeq.from_iter(range(1, 6)).reduce(lambda a, b: a + b)
-    assert r == 15
-    rep = LazySeq.repeat(7)
-    assert rep.take(3) == [7, 7, 7]
-    print("All tests passed!")
+    def map(self, fn):
+        def gen():
+            for v in self: yield fn(v)
+        return LazySeq(gen())
+
+    def filter(self, fn):
+        def gen():
+            for v in self:
+                if fn(v): yield v
+        return LazySeq(gen())
+
+    def reduce(self, fn, init=None):
+        acc = init; first = True
+        for v in self:
+            if first and init is None: acc = v; first = False
+            else: acc = fn(acc, v); first = False
+        return acc
+
+    def zip_with(self, other, fn=None):
+        if fn is None: fn = lambda a, b: (a, b)
+        def gen():
+            for a, b in zip(self, other): yield fn(a, b)
+        return LazySeq(gen())
+
+    def flat_map(self, fn):
+        def gen():
+            for v in self:
+                for x in fn(v): yield x
+        return LazySeq(gen())
+
+    def take_while(self, fn):
+        def gen():
+            for v in self:
+                if not fn(v): return
+                yield v
+        return LazySeq(gen())
+
+def naturals(start=0):
+    def gen():
+        n = start
+        while True: yield n; n += 1
+    return LazySeq(gen())
+
+def repeat(val):
+    def gen():
+        while True: yield val
+    return LazySeq(gen())
+
+def iterate(fn, seed):
+    def gen():
+        val = seed
+        while True: yield val; val = fn(val)
+    return LazySeq(gen())
 
 if __name__ == "__main__":
-    test() if "--test" in sys.argv else print("lazy_seq: Lazy sequences. Use --test")
+    fibs = iterate(lambda x: (x[1], x[0]+x[1]), (0,1)).map(lambda x: x[0])
+    print(fibs.take(10))

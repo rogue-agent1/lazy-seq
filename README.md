@@ -1,8 +1,3 @@
 # lazy_seq
-
-lazy_seq: Single-file Python CLI tool. Zero dependencies, Python 3.8+.
-
-## Usage
-```bash
-python3 lazy_seq.py --test
-```
+Lazy sequences — map, filter, reduce, take, zip, infinite streams.
+Single-file Python, zero dependencies.
