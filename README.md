@@ -1,9 +1,8 @@
 # lazy_seq
 
-Lazy sequences with map/filter/reduce/scan/chunk, infinite generators
+lazy_seq: Single-file Python CLI tool. Zero dependencies, Python 3.8+.
 
+## Usage
 ```bash
-python3 lazy_seq.py test
+python3 lazy_seq.py --test
 ```
-
-Zero deps. Python 3.8+.
